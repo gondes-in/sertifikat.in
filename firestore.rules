@@ -1,0 +1,530 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOfficerId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 24 && id.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidTokenHash(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isPasswordAdmin() {
+      return isSignedIn()
+        && request.auth.token.email in [
+          'pacegondes@sertifikat.in',
+          'develop@sertifikat.in',
+          'admin@sertifikat.in'
+        ];
+    }
+
+    function isBootstrappedAdmin() {
+      return (isVerifiedUser() && request.auth.token.email == 'leptop.b480@gmail.com')
+        || isPasswordAdmin();
+    }
+
+    function eventPath(eventId) {
+      return /databases/$(database)/documents/events/$(eventId);
+    }
+
+    function memberPath(eventId, uid) {
+      return /databases/$(database)/documents/events/$(eventId)/members/$(uid);
+    }
+
+    function officerPath(eventId, officerId) {
+      return /databases/$(database)/documents/events/$(eventId)/officers/$(officerId);
+    }
+
+    function participantPath(eventId, barcodeKey) {
+      return /databases/$(database)/documents/events/$(eventId)/participants/$(barcodeKey);
+    }
+
+    function isEventOwner(eventId) {
+      return (isVerifiedUser() || isPasswordAdmin())
+        && exists(eventPath(eventId))
+        && get(eventPath(eventId)).data.ownerId == request.auth.uid;
+    }
+
+    function isActiveMember(eventId) {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() && (
+          isEventOwner(eventId) ||
+          (exists(memberPath(eventId, request.auth.uid)) &&
+           get(memberPath(eventId, request.auth.uid)).data.active == true)
+        )
+      );
+    }
+
+    function isEventAdmin(eventId) {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() && (
+          isEventOwner(eventId) ||
+          (exists(memberPath(eventId, request.auth.uid)) &&
+           get(memberPath(eventId, request.auth.uid)).data.active == true &&
+           get(memberPath(eventId, request.auth.uid)).data.role == 'admin')
+        )
+      );
+    }
+
+    function isActiveImportedOfficer(eventId, officerId) {
+      return isValidOfficerId(officerId)
+        && exists(officerPath(eventId, officerId))
+        && get(officerPath(eventId, officerId)).data.active == true;
+    }
+
+    // Validation blueprints
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['defaultEventId', 'defaultEventTitle', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['defaultEventId', 'defaultEventTitle', 'portalQrCode', 'portalQrLabel', 'updatedBy', 'updatedAt'])
+        && isValidId(data.defaultEventId)
+        && data.defaultEventTitle is string && data.defaultEventTitle.size() >= 1 && data.defaultEventTitle.size() <= 120
+        && (!('portalQrCode' in data) || (data.portalQrCode is string && data.portalQrCode.size() <= 80))
+        && (!('portalQrLabel' in data) || (data.portalQrLabel is string && data.portalQrLabel.size() <= 120))
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll(['title', 'ownerId', 'totalParticipants', 'printedCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'ownerId', 'totalParticipants', 'printedCount',
+          'downloadedCount', 'printQueueCount', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.totalParticipants is int && data.totalParticipants >= 0
+        && data.printedCount is int && data.printedCount >= 0
+        && (!('downloadedCount' in data) || (data.downloadedCount is int && data.downloadedCount >= 0))
+        && (!('printQueueCount' in data) || (data.printQueueCount is int && data.printQueueCount >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfficer(data, eventId, officerId) {
+      return data.keys().hasAll(['eventId', 'officerId', 'displayName', 'role', 'active', 'tokenHash', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['eventId', 'officerId', 'displayName', 'role', 'active', 'tokenHash', 'createdAt', 'updatedAt'])
+        && data.eventId == eventId
+        && data.officerId == officerId
+        && isValidOfficerId(data.officerId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role == 'panitia'
+        && data.active is bool
+        && isValidTokenHash(data.tokenHash)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfficerLoginToken(data, eventId) {
+      return data.keys().hasAll(['eventId', 'officerId', 'displayName', 'role', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['eventId', 'officerId', 'displayName', 'role', 'active', 'updatedAt'])
+        && data.eventId == eventId
+        && isValidOfficerId(data.officerId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role == 'panitia'
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['uid', 'officerId', 'displayName', 'email', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'officerId', 'displayName', 'email', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && isValidOfficerId(data.officerId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role in ['admin', 'panitia']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParticipant(data, eventId) {
+      return data.keys().hasAll([
+          'eventId', 'barcode', 'name', 'nameLower', 'institution', 'category', 'award',
+          'certificateNumber', 'isPrinted', 'printCount', 'printedAt',
+          'printedByUid', 'printedByOfficerId', 'printedByName', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'barcode', 'name', 'nameLower', 'institution', 'category', 'award',
+          'certificateNumber', 'isPrinted', 'printCount', 'printedAt',
+          'printedByUid', 'printedByOfficerId', 'printedByName',
+          'isDownloaded', 'downloadCount', 'downloadedAt',
+          'isInPrintQueue', 'printQueueStatus', 'printQueuedAt',
+          'updatedAt'
+        ])
+        && data.eventId == eventId
+        && data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 80
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.nameLower is string && data.nameLower.size() >= 1 && data.nameLower.size() <= 160
+        && data.institution is string && data.institution.size() <= 160
+        && data.category is string && data.category.size() <= 120
+        && data.award is string && data.award.size() <= 120
+        && data.certificateNumber is string && data.certificateNumber.size() <= 100
+        && data.isPrinted is bool
+        && data.printCount is int && data.printCount >= 0
+        && (data.printedAt == null || data.printedAt is timestamp)
+        && data.printedByUid is string && data.printedByUid.size() <= 128
+        && data.printedByOfficerId is string && data.printedByOfficerId.size() <= 24
+        && data.printedByName is string && data.printedByName.size() <= 80
+        && (!('isDownloaded' in data) || data.isDownloaded is bool)
+        && (!('downloadCount' in data) || (data.downloadCount is int && data.downloadCount >= 0))
+        && (!('downloadedAt' in data) || data.downloadedAt == null || data.downloadedAt is timestamp)
+        && (!('isInPrintQueue' in data) || data.isInPrintQueue is bool)
+        && (!('printQueueStatus' in data) || data.printQueueStatus in ['none', 'waiting', 'printed'])
+        && (!('printQueuedAt' in data) || data.printQueuedAt == null || data.printQueuedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrintQueue(data, eventId, barcodeKey) {
+      return data.keys().hasAll([
+          'eventId', 'barcodeKey', 'barcode', 'name', 'institution', 'category', 'award',
+          'certificateNumber', 'status', 'requestedAt', 'printedAt',
+          'printedByUid', 'printedByOfficerId', 'printedByName', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'barcodeKey', 'barcode', 'name', 'institution', 'category', 'award',
+          'certificateNumber', 'status', 'requestedAt', 'printedAt',
+          'printedByUid', 'printedByOfficerId', 'printedByName', 'updatedAt'
+        ])
+        && data.eventId == eventId
+        && data.barcodeKey == barcodeKey
+        && data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 80
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.institution is string && data.institution.size() <= 160
+        && data.category is string && data.category.size() <= 120
+        && data.award is string && data.award.size() <= 120
+        && data.certificateNumber is string && data.certificateNumber.size() <= 100
+        && data.status in ['waiting', 'printed']
+        && data.requestedAt is timestamp
+        && (data.printedAt == null || data.printedAt is timestamp)
+        && data.printedByUid is string && data.printedByUid.size() <= 128
+        && data.printedByOfficerId is string && data.printedByOfficerId.size() <= 24
+        && data.printedByName is string && data.printedByName.size() <= 80
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCertificateSettings(data) {
+      return data.keys().hasAll([
+          'theme', 'eventName', 'organizer', 'heading', 'subtitle', 'bodyPrefix', 'cityAndDate',
+          'signatory1Name', 'signatory1Title', 'signatory2Name', 'signatory2Title',
+          'showQrCode', 'showCertificateNumber', 'showInstitution', 'showAward',
+          'showBuiltinTextOnCustom', 'nameY', 'nameFontSize', 'nameColor',
+          'institutionY', 'detailY', 'qrSize', 'qrX', 'qrY', 'hasCustomBg', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'theme', 'eventName', 'organizer', 'heading', 'subtitle', 'bodyPrefix', 'cityAndDate',
+          'signatory1Name', 'signatory1Title', 'signatory2Name', 'signatory2Title',
+          'showQrCode', 'showCertificateNumber', 'showInstitution', 'showAward',
+          'showBuiltinTextOnCustom', 'nameY', 'nameFontSize', 'nameColor',
+          'institutionY', 'detailY', 'qrSize', 'qrX', 'qrY', 'hasCustomBg', 'updatedAt'
+        ])
+        && data.theme in ['klasik', 'modern', 'akademik', 'custom']
+        && data.eventName is string && data.eventName.size() <= 160
+        && data.organizer is string && data.organizer.size() <= 160
+        && data.heading is string && data.heading.size() <= 120
+        && data.subtitle is string && data.subtitle.size() <= 160
+        && data.bodyPrefix is string && data.bodyPrefix.size() <= 240
+        && data.cityAndDate is string && data.cityAndDate.size() <= 120
+        && data.signatory1Name is string && data.signatory1Name.size() <= 120
+        && data.signatory1Title is string && data.signatory1Title.size() <= 120
+        && data.signatory2Name is string && data.signatory2Name.size() <= 120
+        && data.signatory2Title is string && data.signatory2Title.size() <= 120
+        && data.showQrCode is bool
+        && data.showCertificateNumber is bool
+        && data.showInstitution is bool
+        && data.showAward is bool
+        && data.showBuiltinTextOnCustom is bool
+        && data.nameY is number && data.nameY >= 0 && data.nameY <= 100
+        && data.nameFontSize is number && data.nameFontSize >= 20 && data.nameFontSize <= 200
+        && data.nameColor is string && data.nameColor.size() <= 16
+        && data.institutionY is number && data.institutionY >= 0 && data.institutionY <= 100
+        && data.detailY is number && data.detailY >= 0 && data.detailY <= 100
+        && data.qrSize is number && data.qrSize >= 60 && data.qrSize <= 400
+        && data.qrX is number && data.qrX >= 0 && data.qrX <= 100
+        && data.qrY is number && data.qrY >= 0 && data.qrY <= 100
+        && data.hasCustomBg is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTemplateAsset(data) {
+      return data.keys().hasAll(['dataUrl', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['dataUrl', 'updatedBy', 'updatedAt'])
+        && data.dataUrl is string && data.dataUrl.size() <= 920000
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    // Global active event pointer (auto-connects every visitor to the active competition DB)
+    match /config/{configId} {
+      allow get: if configId == 'app';
+      allow create, update: if configId == 'app'
+        && isBootstrappedAdmin()
+        && isValidAppConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if configId == 'app' && isBootstrappedAdmin();
+    }
+
+    // Events collection
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if isBootstrappedAdmin() || (
+        isVerifiedUser() && resource.data.ownerId == request.auth.uid
+      );
+      allow create: if isValidId(eventId)
+        && (isVerifiedUser() || isBootstrappedAdmin())
+        && isValidEvent(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().totalParticipants == 0
+        && incoming().printedCount == 0
+        && (!('downloadedCount' in incoming()) || incoming().downloadedCount == 0)
+        && (!('printQueueCount' in incoming()) || incoming().printQueueCount == 0)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId)
+        && isValidEvent(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Admin/Owner full counter & title update
+          (isEventAdmin(eventId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'totalParticipants', 'printedCount', 'downloadedCount', 'printQueueCount', 'updatedAt'
+          ])) ||
+          // Active Google member or imported non-Gmail officer strictly increments printedCount by +1
+          (incoming().diff(existing()).affectedKeys().hasOnly(['printedCount', 'updatedAt'])
+            && incoming().printedCount == existing().printedCount + 1)
+        );
+      allow delete: if isValidId(eventId) && (isBootstrappedAdmin() || isEventOwner(eventId));
+
+      // Admin-managed committee accounts (no Gmail required for officers)
+      match /officers/{officerId} {
+        allow get, list: if isValidId(eventId) && isEventAdmin(eventId);
+        allow create: if isValidId(eventId)
+          && isValidOfficerId(officerId)
+          && isEventAdmin(eventId)
+          && isValidOfficer(incoming(), eventId, officerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(eventId)
+          && isValidOfficerId(officerId)
+          && isEventAdmin(eventId)
+          && isValidOfficer(incoming(), eventId, officerId)
+          && incoming().eventId == existing().eventId
+          && incoming().officerId == existing().officerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(eventId) && isValidOfficerId(officerId) && isEventAdmin(eventId);
+      }
+
+      // Hashed PIN login tokens (SHA-256 of eventId:officerId:PIN). Never listable!
+      match /officerLogins/{tokenHash} {
+        allow get: if isValidId(eventId) && isValidTokenHash(tokenHash);
+        allow create, update: if isValidId(eventId)
+          && isValidTokenHash(tokenHash)
+          && isEventAdmin(eventId)
+          && isValidOfficerLoginToken(incoming(), eventId)
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(eventId) && isValidTokenHash(tokenHash) && isEventAdmin(eventId);
+      }
+
+      // Google Admin/Owner members subcollection
+      match /members/{memberUid} {
+        allow get: if isValidId(eventId) && isValidId(memberUid) && (
+          isEventAdmin(eventId) || (isVerifiedUser() && request.auth.uid == memberUid)
+        );
+        allow list: if isEventAdmin(eventId) && resource.data.uid is string;
+        allow create: if isValidId(eventId)
+          && isValidId(memberUid)
+          && (isVerifiedUser() || isBootstrappedAdmin())
+          && exists(eventPath(eventId))
+          && isValidMember(incoming())
+          && incoming().uid == memberUid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (request.auth.uid == memberUid
+              && incoming().email == request.auth.token.email
+              && incoming().role == 'panitia'
+              && incoming().active == false) ||
+            (isBootstrappedAdmin() || isEventOwner(eventId))
+          );
+        allow update: if isValidId(eventId)
+          && isValidId(memberUid)
+          && (isVerifiedUser() || isBootstrappedAdmin())
+          && isValidMember(incoming())
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isEventAdmin(eventId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['officerId', 'displayName', 'role', 'active', 'updatedAt']);
+        allow delete: if isValidId(eventId) && isValidId(memberUid) && isEventAdmin(eventId);
+      }
+
+      // Participants subcollection (10,000+ records indexed by barcodeKey)
+      match /participants/{barcodeKey} {
+        allow get: if isValidId(eventId) && isValidId(barcodeKey);
+        allow list: if isValidId(eventId) && resource.data.eventId == eventId;
+        allow create: if isValidId(eventId)
+          && isValidId(barcodeKey)
+          && isEventAdmin(eventId)
+          && isValidParticipant(incoming(), eventId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(eventId)
+          && isValidId(barcodeKey)
+          && isValidParticipant(incoming(), eventId)
+          && incoming().eventId == existing().eventId
+          && incoming().updatedAt == request.time
+          && (
+            // Admin: edit participant details or reset statuses
+            (isEventAdmin(eventId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'barcode', 'name', 'nameLower', 'institution', 'category', 'award',
+              'certificateNumber', 'isPrinted', 'printCount', 'printedAt',
+              'printedByUid', 'printedByOfficerId', 'printedByName',
+              'isDownloaded', 'downloadCount', 'downloadedAt',
+              'isInPrintQueue', 'printQueueStatus', 'printQueuedAt',
+              'updatedAt'
+            ])) ||
+            // Active Google panitia or Admin-imported active officer (no Gmail) marks printed
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+                'isPrinted', 'printCount', 'printedAt',
+                'printedByUid', 'printedByOfficerId', 'printedByName',
+                'isInPrintQueue', 'printQueueStatus', 'updatedAt'
+              ])
+              && incoming().isPrinted == true
+              && incoming().printCount == existing().printCount + 1
+              && incoming().printedAt == request.time
+              && (!('printQueueStatus' in incoming()) || incoming().printQueueStatus in ['none', 'printed'])
+              && (
+                (isActiveMember(eventId) && incoming().printedByUid == request.auth.uid) ||
+                (incoming().printedByUid == 'officer:' + incoming().printedByOfficerId
+                  && isActiveImportedOfficer(eventId, incoming().printedByOfficerId))
+              )) ||
+            // Public participant portal: strictly record PDF download (+1 only)
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+                'isDownloaded', 'downloadCount', 'downloadedAt', 'updatedAt'
+              ])
+              && incoming().isDownloaded == true
+              && incoming().downloadCount == existing().get('downloadCount', 0) + 1
+              && incoming().downloadedAt == request.time) ||
+            // Public participant portal: strictly mark self queued for committee print
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+                'isInPrintQueue', 'printQueueStatus', 'printQueuedAt', 'updatedAt'
+              ])
+              && (!('printQueueStatus' in existing()) || existing().printQueueStatus != 'waiting')
+              && incoming().isInPrintQueue == true
+              && incoming().printQueueStatus == 'waiting'
+              && incoming().printQueuedAt == request.time)
+          );
+        allow delete: if isValidId(eventId) && isValidId(barcodeKey) && isEventAdmin(eventId);
+      }
+
+      // Real-time print queue subcollection
+      match /printQueue/{barcodeKey} {
+        allow get: if isValidId(eventId) && isValidId(barcodeKey);
+        allow list: if isValidId(eventId) && resource.data.eventId == eventId;
+        allow create: if isValidId(eventId)
+          && isValidId(barcodeKey)
+          && exists(eventPath(eventId))
+          && exists(participantPath(eventId, barcodeKey))
+          && isValidPrintQueue(incoming(), eventId, barcodeKey)
+          && incoming().status == 'waiting'
+          && incoming().barcode == get(participantPath(eventId, barcodeKey)).data.barcode
+          && incoming().name == get(participantPath(eventId, barcodeKey)).data.name
+          && incoming().printedAt == null
+          && incoming().printedByUid == ''
+          && incoming().printedByOfficerId == ''
+          && incoming().printedByName == ''
+          && incoming().requestedAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(eventId)
+          && isValidId(barcodeKey)
+          && isValidPrintQueue(incoming(), eventId, barcodeKey)
+          && incoming().eventId == existing().eventId
+          && incoming().barcodeKey == existing().barcodeKey
+          && incoming().barcode == existing().barcode
+          && incoming().name == existing().name
+          && incoming().updatedAt == request.time
+          && (
+            // Active Google panitia or Admin-imported active officer marks queued ticket printed
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'printedAt', 'printedByUid', 'printedByOfficerId', 'printedByName', 'updatedAt'
+              ])
+              && incoming().status == 'printed'
+              && incoming().printedAt == request.time
+              && (
+                (isActiveMember(eventId) && incoming().printedByUid == request.auth.uid) ||
+                (incoming().printedByUid == 'officer:' + incoming().printedByOfficerId
+                  && isActiveImportedOfficer(eventId, incoming().printedByOfficerId))
+              )) ||
+            // Participant re-queues an already printed ticket for reprint request
+            (existing().status == 'printed'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'requestedAt', 'printedAt', 'printedByUid', 'printedByOfficerId', 'printedByName', 'updatedAt'
+              ])
+              && incoming().status == 'waiting'
+              && incoming().requestedAt == request.time
+              && incoming().printedAt == null
+              && incoming().printedByUid == ''
+              && incoming().printedByOfficerId == ''
+              && incoming().printedByName == '')
+          );
+        allow delete: if isValidId(eventId) && isValidId(barcodeKey) && isEventAdmin(eventId);
+      }
+
+      // Shared certificate settings
+      match /settings/{settingId} {
+        allow get: if isValidId(eventId) && settingId == 'certificate';
+        allow create, update: if isValidId(eventId)
+          && settingId == 'certificate'
+          && isEventAdmin(eventId)
+          && isValidCertificateSettings(incoming())
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(eventId) && settingId == 'certificate' && isEventAdmin(eventId);
+      }
+
+      // Template image assets
+      match /assets/{assetId} {
+        allow get: if isValidId(eventId)
+          && assetId in ['templateBg', 'logo', 'signature1', 'signature2'];
+        allow create, update: if isValidId(eventId)
+          && assetId in ['templateBg', 'logo', 'signature1', 'signature2']
+          && isEventAdmin(eventId)
+          && isValidTemplateAsset(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(eventId)
+          && assetId in ['templateBg', 'logo', 'signature1', 'signature2']
+          && isEventAdmin(eventId);
+      }
+    }
+  }
+}

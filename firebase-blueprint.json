@@ -1,0 +1,215 @@
+{
+  "entities": {
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Konfigurasi global acara aktif utama agar siapa pun yang membuka Sertifikat.in otomatis tersambung ke database acara.",
+      "type": "object",
+      "properties": {
+        "defaultEventId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultEventTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "portalQrCode": { "type": "string", "maxLength": 80 },
+        "portalQrLabel": { "type": "string", "maxLength": 120 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["defaultEventId", "defaultEventTitle", "updatedBy", "updatedAt"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Metadata acara lomba, pemilik acara, dan ringkasan jumlah peserta/sertifikat tercetak/diunduh/antrian.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "totalParticipants": { "type": "number" },
+        "printedCount": { "type": "number" },
+        "downloadedCount": { "type": "number" },
+        "printQueueCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "ownerId", "totalParticipants", "printedCount", "createdAt", "updatedAt"]
+    },
+    "Officer": {
+      "title": "Officer",
+      "description": "Akun panitia tanpa Gmail yang dikelola atau diimpor CSV oleh Admin.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officerId": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["panitia"] },
+        "active": { "type": "boolean" },
+        "tokenHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "officerId", "displayName", "role", "active", "tokenHash", "createdAt", "updatedAt"]
+    },
+    "OfficerLoginToken": {
+      "title": "OfficerLoginToken",
+      "description": "Dokumen verifikasi login panitia yang diindeks oleh hash SHA-256(eventId:officerId:PIN) agar PIN tidak pernah disimpan sebagai teks biasa.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officerId": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["panitia"] },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "officerId", "displayName", "role", "active", "updatedAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Data keanggotaan Google Admin/Owner acara.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officerId": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "panitia"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "officerId", "displayName", "email", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "Data peserta lomba dengan ID dokumen berupa kode barcode yang sudah dinormalisasi, termasuk status cetak, unduh PDF, dan antrian cetak.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "barcode": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nameLower": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 120 },
+        "award": { "type": "string", "maxLength": 120 },
+        "certificateNumber": { "type": "string", "maxLength": 100 },
+        "isPrinted": { "type": "boolean" },
+        "printCount": { "type": "number" },
+        "printedAt": { "type": "string", "format": "date-time" },
+        "printedByUid": { "type": "string", "maxLength": 128 },
+        "printedByOfficerId": { "type": "string", "maxLength": 24 },
+        "printedByName": { "type": "string", "maxLength": 80 },
+        "isDownloaded": { "type": "boolean" },
+        "downloadCount": { "type": "number" },
+        "downloadedAt": { "type": "string", "format": "date-time" },
+        "isInPrintQueue": { "type": "boolean" },
+        "printQueueStatus": { "type": "string", "enum": ["none", "waiting", "printed"] },
+        "printQueuedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "barcode", "name", "nameLower", "institution", "category", "award", "certificateNumber", "isPrinted", "printCount", "printedByUid", "printedByOfficerId", "printedByName", "updatedAt"]
+    },
+    "PrintQueueItem": {
+      "title": "PrintQueueItem",
+      "description": "Tiket antrian cetak real-time yang diajukan peserta dari UI Peserta untuk dicetak di printer panitia.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "barcodeKey": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "barcode": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 120 },
+        "award": { "type": "string", "maxLength": 120 },
+        "certificateNumber": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["waiting", "printed"] },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "printedAt": { "type": "string", "format": "date-time" },
+        "printedByUid": { "type": "string", "maxLength": 128 },
+        "printedByOfficerId": { "type": "string", "maxLength": 24 },
+        "printedByName": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "barcodeKey", "barcode", "name", "institution", "category", "award", "certificateNumber", "status", "requestedAt", "printedByUid", "printedByOfficerId", "printedByName", "updatedAt"]
+    },
+    "CertificateSettings": {
+      "title": "CertificateSettings",
+      "description": "Pengaturan teks dan posisi elemen sertifikat tersinkron ke seluruh perangkat.",
+      "type": "object",
+      "properties": {
+        "theme": { "type": "string", "enum": ["klasik", "modern", "akademik", "custom"] },
+        "eventName": { "type": "string", "maxLength": 160 },
+        "organizer": { "type": "string", "maxLength": 160 },
+        "heading": { "type": "string", "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 160 },
+        "bodyPrefix": { "type": "string", "maxLength": 240 },
+        "cityAndDate": { "type": "string", "maxLength": 120 },
+        "signatory1Name": { "type": "string", "maxLength": 120 },
+        "signatory1Title": { "type": "string", "maxLength": 120 },
+        "signatory2Name": { "type": "string", "maxLength": 120 },
+        "signatory2Title": { "type": "string", "maxLength": 120 },
+        "showQrCode": { "type": "boolean" },
+        "showCertificateNumber": { "type": "boolean" },
+        "showInstitution": { "type": "boolean" },
+        "showAward": { "type": "boolean" },
+        "showBuiltinTextOnCustom": { "type": "boolean" },
+        "nameY": { "type": "number" },
+        "nameFontSize": { "type": "number" },
+        "nameColor": { "type": "string", "maxLength": 16 },
+        "institutionY": { "type": "number" },
+        "detailY": { "type": "number" },
+        "qrSize": { "type": "number" },
+        "qrX": { "type": "number" },
+        "qrY": { "type": "number" },
+        "hasCustomBg": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["theme", "eventName", "organizer", "heading", "subtitle", "bodyPrefix", "cityAndDate", "signatory1Name", "signatory1Title", "signatory2Name", "signatory2Title", "showQrCode", "showCertificateNumber", "showInstitution", "showAward", "showBuiltinTextOnCustom", "nameY", "nameFontSize", "nameColor", "institutionY", "detailY", "qrSize", "qrX", "qrY", "hasCustomBg", "updatedAt"]
+    },
+    "TemplateAsset": {
+      "title": "TemplateAsset",
+      "description": "Aset gambar template sertifikat terkompresi.",
+      "type": "object",
+      "properties": {
+        "dataUrl": { "type": "string", "maxLength": 920000 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dataUrl", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/config/app": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Acara aktif default agar siapa pun yang membuka Sertifikat.in otomatis terhubung ke database."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Dokumen induk acara lomba beserta ringkasan jumlah."
+    },
+    "/events/{eventId}/officers/{officerId}": {
+      "schema": { "$ref": "#/entities/Officer" },
+      "description": "Daftar akun panitia (tanpa Gmail) yang dikelola/diimpor Admin."
+    },
+    "/events/{eventId}/officerLogins/{tokenHash}": {
+      "schema": { "$ref": "#/entities/OfficerLoginToken" },
+      "description": "Verifikasi hash ID Panitia + PIN untuk login panitia tanpa Gmail (tanpa izin list publik)."
+    },
+    "/events/{eventId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Daftar akun Google Admin/Owner acara."
+    },
+    "/events/{eventId}/participants/{barcodeKey}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Daftar 10.000+ peserta yang diindeks berdasarkan kode barcode."
+    },
+    "/events/{eventId}/printQueue/{barcodeKey}": {
+      "schema": { "$ref": "#/entities/PrintQueueItem" },
+      "description": "Antrian cetak real-time dari UI Peserta ke meja printer panitia."
+    },
+    "/events/{eventId}/settings/certificate": {
+      "schema": { "$ref": "#/entities/CertificateSettings" },
+      "description": "Pengaturan teks dan kalibrasi posisi sertifikat."
+    },
+    "/events/{eventId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/TemplateAsset" },
+      "description": "Aset gambar template sertifikat."
+    }
+  }
+}

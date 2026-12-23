@@ -1,0 +1,6 @@
+{
+  "name": "Cetak Sertifikat Lomba",
+  "description": "Sistem meja panitia untuk scan barcode kartu peserta lomba, terhubung langsung dengan Google Sheets, pratinjau sertifikat, cetak instan, dan pencatatan status cetak otomatis.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
