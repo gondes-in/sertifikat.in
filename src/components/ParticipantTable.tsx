@@ -280,7 +280,7 @@ export const ParticipantTable: React.FC<ParticipantTableProps> = ({
                     ) : (
                       <Plus className="h-4 w-4" aria-hidden="true" />
                     )}
-                    Buat 3 Peserta Contoh (PST001–PST003)
+                    Buat 2 Peserta Contoh (PST001–PST002)
                   </button>
                 )}
               </div>

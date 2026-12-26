@@ -314,6 +314,29 @@ function MainApp() {
           return;
         }
 
+        if (isSuperOrOwner && ev.totalParticipants === 0) {
+          const seedFlag = `sertifikat_in_seeded_demo_${eventId}`;
+          let alreadySeeded = false;
+          try {
+            alreadySeeded = localStorage.getItem(seedFlag) === '1';
+          } catch {
+            alreadySeeded = true;
+          }
+          if (!alreadySeeded) {
+            try {
+              await seedDemoParticipants(eventId);
+              localStorage.setItem(seedFlag, '1');
+              const refreshedEv = await getEventDoc(eventId);
+              if (refreshedEv) setActiveEvent(refreshedEv);
+              setStatusBanner(
+                '2 peserta contoh (PST001 Budi Santoso & PST002 Siti Rahmawati) otomatis ditambahkan untuk uji coba.'
+              );
+            } catch {
+              // non-fatal; Admin can also add via button in Data & Laporan
+            }
+          }
+        }
+
         try {
           localStorage.setItem(STORAGE_LAST_EVENT, eventId);
         } catch {
@@ -363,13 +386,22 @@ function MainApp() {
         }
         void (async () => {
           setBootstrappingAdmin(true);
+          setGateError(null);
           try {
             const events = await listOwnedEvents(signedInUser);
             setOwnedEvents(events);
             const fromUrl = new URLSearchParams(window.location.search).get('event');
+            const cachedSlug = localStorage.getItem(STORAGE_LAST_EVENT) || '';
             let initialSlug = fromUrl
               ? sanitizeEventSlug(fromUrl)
-              : localStorage.getItem(STORAGE_LAST_EVENT) || (events[0]?.eventId || '');
+              : cachedSlug || (events[0]?.eventId || '');
+
+            if (initialSlug && !fromUrl) {
+              const checkEv = await getEventDoc(initialSlug);
+              if (!checkEv) {
+                initialSlug = events[0]?.eventId || '';
+              }
+            }
 
             // Auto-create starter event for bootstrapped Admin on very first login so ALL Admin menus open immediately
             if (!initialSlug && isBootstrappedAdminEmail(signedInUser.email)) {
@@ -387,8 +419,12 @@ function MainApp() {
             if (initialSlug) {
               await openEventWorkspace(initialSlug, signedInUser);
             }
-          } catch {
-            // user can still join/create manually via EventGate
+          } catch (err) {
+            setGateError(
+              err instanceof Error
+                ? 'Akun ini belum memiliki izin Admin pada database. Pastikan email akun terdaftar sebagai Admin.'
+                : 'Gagal memuat data acara.'
+            );
           } finally {
             setBootstrappingAdmin(false);
           }
@@ -1178,7 +1214,7 @@ function MainApp() {
                     await seedDemoParticipants(activeEvent.eventId);
                     setCursorStack([null]);
                     await loadPage(activeEvent.eventId, tableFilter, null, 1);
-                    setStatusBanner('3 peserta contoh (PST001–PST003) berhasil ditambahkan.');
+                    setStatusBanner('2 peserta contoh (PST001–PST002) berhasil ditambahkan.');
                   } catch (err) {
                     setStatusBanner(
                       err instanceof Error ? err.message : 'Gagal membuat peserta contoh.'

@@ -1204,7 +1204,7 @@ export async function importParticipantsBatch(
 }
 
 /**
- * Adds 3 realistic sample participants (PST001-PST003) for quick testing.
+ * Adds 2 realistic sample participants (PST001-PST002) for quick testing.
  */
 export async function seedDemoParticipants(eventId: string) {
   const sampleRows: CsvParticipantInput[] = [
@@ -1223,14 +1223,6 @@ export async function seedDemoParticipants(eventId: string) {
       category: 'Fisika',
       award: 'Peserta Terbaik',
       certificateNumber: '002/SERT/2026',
-    },
-    {
-      barcode: 'PST003',
-      name: 'Ahmad Fauzi',
-      institution: 'MAN 2 Yogyakarta',
-      category: 'Informatika',
-      award: 'Peserta',
-      certificateNumber: '003/SERT/2026',
     },
   ];
   return importParticipantsBatch(eventId, sampleRows, () => {});

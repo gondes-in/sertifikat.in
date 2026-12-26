@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   Maximize2,
@@ -40,11 +42,13 @@ export const AuthLanding: React.FC<AuthLandingProps> = ({
   // Officer PIN state
   const [officerId, setOfficerId] = useState('');
   const [pin, setPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
   const [officerBusy, setOfficerBusy] = useState(false);
 
   // Admin ID & Password state (zero Gmail required!)
   const [adminUser, setAdminUser] = useState('');
   const [adminPass, setAdminPass] = useState('');
+  const [showAdminPass, setShowAdminPass] = useState(false);
   const [adminBusy, setAdminBusy] = useState(false);
 
   const [localError, setLocalError] = useState<string | null>(null);
@@ -257,15 +261,30 @@ export const AuthLanding: React.FC<AuthLandingProps> = ({
 
                     <div>
                       <label className="block text-xs font-semibold text-slate-700">PIN</label>
-                      <input
-                        type="password"
-                        value={pin}
-                        onChange={(e) => setPin(e.target.value)}
-                        placeholder="Masukkan PIN panitia"
-                        autoComplete="current-password"
-                        required
-                        className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm focus:border-[#1E3A5F] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15"
-                      />
+                      <div className="relative mt-1">
+                        <input
+                          type={showPin ? 'text' : 'password'}
+                          value={pin}
+                          onChange={(e) => setPin(e.target.value)}
+                          placeholder="Masukkan PIN panitia"
+                          autoComplete="current-password"
+                          required
+                          className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-3.5 pr-11 font-mono text-sm focus:border-[#1E3A5F] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPin((v) => !v)}
+                          aria-label={showPin ? 'Sembunyikan PIN' : 'Lihat PIN'}
+                          title={showPin ? 'Sembunyikan PIN' : 'Lihat PIN'}
+                          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 transition-colors hover:text-[#1E3A5F]"
+                        >
+                          {showPin ? (
+                            <EyeOff className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     <button
@@ -306,15 +325,30 @@ export const AuthLanding: React.FC<AuthLandingProps> = ({
 
                       <div>
                         <label className="block text-xs font-semibold text-slate-700">Password</label>
-                        <input
-                          type="password"
-                          value={adminPass}
-                          onChange={(e) => setAdminPass(e.target.value)}
-                          placeholder="Masukkan password admin"
-                          autoComplete="current-password"
-                          required
-                          className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm focus:border-[#1E3A5F] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15"
-                        />
+                        <div className="relative mt-1">
+                          <input
+                            type={showAdminPass ? 'text' : 'password'}
+                            value={adminPass}
+                            onChange={(e) => setAdminPass(e.target.value)}
+                            placeholder="Masukkan password admin"
+                            autoComplete="current-password"
+                            required
+                            className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-3.5 pr-11 font-mono text-sm focus:border-[#1E3A5F] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowAdminPass((v) => !v)}
+                            aria-label={showAdminPass ? 'Sembunyikan password' : 'Lihat password'}
+                            title={showAdminPass ? 'Sembunyikan password' : 'Lihat password'}
+                            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 transition-colors hover:text-[#1E3A5F]"
+                          >
+                            {showAdminPass ? (
+                              <EyeOff className="h-4 w-4" aria-hidden="true" />
+                            ) : (
+                              <Eye className="h-4 w-4" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
                       </div>
 
                       <button

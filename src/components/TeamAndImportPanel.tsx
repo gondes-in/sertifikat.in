@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   KeyRound,
   Link2,
@@ -175,6 +177,7 @@ export const TeamAndImportPanel: React.FC<TeamAndImportPanelProps> = ({
   const [newOfficerId, setNewOfficerId] = useState('');
   const [newOfficerName, setNewOfficerName] = useState('');
   const [newOfficerPin, setNewOfficerPin] = useState('');
+  const [showNewOfficerPin, setShowNewOfficerPin] = useState(false);
   const [officerFormError, setOfficerFormError] = useState<string | null>(null);
   const [addingOfficer, setAddingOfficer] = useState(false);
   const [importingOfficers, setImportingOfficers] = useState(false);
@@ -680,14 +683,29 @@ export const TeamAndImportPanel: React.FC<TeamAndImportPanelProps> = ({
               required
               className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs focus:border-[#1E3A5F] focus:outline-none"
             />
-            <input
-              type="password"
-              value={newOfficerPin}
-              onChange={(e) => setNewOfficerPin(e.target.value)}
-              placeholder="PIN (min 3 karakter)"
-              required
-              className="h-9 rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs focus:border-[#1E3A5F] focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                type={showNewOfficerPin ? 'text' : 'password'}
+                value={newOfficerPin}
+                onChange={(e) => setNewOfficerPin(e.target.value)}
+                placeholder="PIN (min 3 karakter)"
+                required
+                className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-9 font-mono text-xs focus:border-[#1E3A5F] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewOfficerPin((v) => !v)}
+                aria-label={showNewOfficerPin ? 'Sembunyikan PIN' : 'Lihat PIN'}
+                title={showNewOfficerPin ? 'Sembunyikan PIN' : 'Lihat PIN'}
+                className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-slate-500 transition-colors hover:text-[#1E3A5F]"
+              >
+                {showNewOfficerPin ? (
+                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
             <button
               type="submit"
               disabled={addingOfficer}
